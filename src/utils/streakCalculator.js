@@ -2,16 +2,15 @@ import { getTodayString, getYesterdayString, daysBetween, formatLocalDate } from
 
 /**
  * Calculates current streak, longest streak, and total completed challenges.
- * 
- * Rules:
- * - Consecutive calendar days increase streak by 1.
+ * Supports up to 5 challenges per day:
+ * - Completing >= 1 challenge on a calendar day marks that day as active for streak purposes.
+ * - Consecutive active calendar days increase streak by 1.
  * - Missing a calendar day breaks streak.
- * - If today's challenge is completed, streak includes today.
- * - If yesterday was completed and today is not yet completed, current streak is preserved until end of today.
- * - Longest streak is calculated over the entire history.
- * - Duplicate dates are deduplicated.
+ * - If yesterday was active and today is not yet completed, current streak is preserved until end of today.
+ * - Longest streak is calculated over the entire history of active calendar days.
+ * - Duplicate records for the same problem are deduplicated; totalCompleted counts distinct problems solved.
  * 
- * @param {Array<string | {date: string}>} completions - array of YYYY-MM-DD strings or completion objects
+ * @param {Array<string | {id?: string, problemId?: string, date: string}>} completions
  * @param {string} [customToday] - optional today override for testing
  * @returns {{
  *   currentStreak: number,
@@ -19,7 +18,9 @@ import { getTodayString, getYesterdayString, daysBetween, formatLocalDate } from
  *   totalCompleted: number,
  *   isCompletedToday: boolean,
  *   isStreakAtRisk: boolean,
- *   completedDatesSet: Set<string>
+ *   completedDatesSet: Set<string>,
+ *   completedProblemIdsSet: Set<string>,
+ *   completedCountByDate: Record<string, number>
  * }}
  */
 export function calculateStreaks(completions = [], customToday = null) {
@@ -30,33 +31,60 @@ export function calculateStreaks(completions = [], customToday = null) {
       totalCompleted: 0,
       isCompletedToday: false,
       isStreakAtRisk: false,
-      completedDatesSet: new Set()
+      completedDatesSet: new Set(),
+      completedProblemIdsSet: new Set(),
+      completedCountByDate: {}
     };
   }
 
-  // Normalize to unique sorted date strings (YYYY-MM-DD)
-  const dateStrings = completions.map(item => {
-    if (typeof item === 'string') return item.trim();
-    if (item && item.date) return item.date.trim();
-    return null;
-  }).filter(Boolean);
+  const seenProblemKeys = new Set();
+  const completedProblemIdsSet = new Set();
+  const uniqueDateSet = new Set();
+  const completedCountByDate = {};
 
-  const uniqueDateSet = new Set(dateStrings);
+  for (const item of completions) {
+    let dateStr = null;
+    let problemKey = null;
+
+    if (typeof item === 'string') {
+      dateStr = item.trim();
+      problemKey = dateStr;
+    } else if (item && typeof item.date === 'string') {
+      dateStr = item.date.trim();
+      problemKey = String(item.problemId || item.id || dateStr).trim();
+    }
+
+    if (!dateStr || !problemKey) continue;
+    if (seenProblemKeys.has(problemKey)) continue;
+
+    seenProblemKeys.add(problemKey);
+    completedProblemIdsSet.add(problemKey);
+    if (item && typeof item === 'object') {
+      if (item.id) completedProblemIdsSet.add(String(item.id).trim());
+      if (item.problemId) completedProblemIdsSet.add(String(item.problemId).trim());
+    }
+
+    uniqueDateSet.add(dateStr);
+    completedCountByDate[dateStr] = (completedCountByDate[dateStr] || 0) + 1;
+  }
+
+  const totalCompleted = seenProblemKeys.size;
   const sortedDates = Array.from(uniqueDateSet).sort(); // Lexicographical ISO date sort is chronological
 
-  const totalCompleted = sortedDates.length;
-  if (totalCompleted === 0) {
+  if (sortedDates.length === 0) {
     return {
       currentStreak: 0,
       longestStreak: 0,
       totalCompleted: 0,
       isCompletedToday: false,
       isStreakAtRisk: false,
-      completedDatesSet: uniqueDateSet
+      completedDatesSet: uniqueDateSet,
+      completedProblemIdsSet,
+      completedCountByDate
     };
   }
 
-  // Calculate Longest Streak
+  // Calculate Longest Streak across active calendar days
   let longestStreak = 1;
   let tempStreak = 1;
 
@@ -126,6 +154,8 @@ export function calculateStreaks(completions = [], customToday = null) {
     totalCompleted,
     isCompletedToday,
     isStreakAtRisk,
-    completedDatesSet: uniqueDateSet
+    completedDatesSet: uniqueDateSet,
+    completedProblemIdsSet,
+    completedCountByDate
   };
 }

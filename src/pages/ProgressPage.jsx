@@ -7,13 +7,10 @@ import {
   Trophy, 
   Target, 
   Search, 
-  Calendar, 
   ExternalLink, 
   CheckCircle2, 
-  Sparkles,
   BookOpen,
-  ArrowRight,
-  Filter 
+  ArrowRight
 } from 'lucide-react';
 import { subscribeToUserCompletions } from '../services/completionService';
 import { calculateStreaks } from '../utils/streakCalculator';
@@ -43,8 +40,9 @@ export default function ProgressPage() {
   const filteredCompletions = completions.filter((c) => {
     const title = (c.problemTitle || '').toLowerCase();
     const date = (c.date || '').toLowerCase();
+    const topic = (c.topic || '').toLowerCase();
     const q = searchQuery.toLowerCase();
-    return title.includes(q) || date.includes(q);
+    return title.includes(q) || date.includes(q) || topic.includes(q);
   });
 
   return (
@@ -122,7 +120,7 @@ export default function ProgressPage() {
               <Search className="w-4 h-4 text-brand-subtext absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search by title or date..."
+                placeholder="Search by title, topic, or date..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 rounded-xl bg-dark-bg/80 border border-dark-border text-white text-xs placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-brand-purple/50 focus:border-transparent transition-all"
@@ -171,12 +169,25 @@ export default function ProgressPage() {
                 <tbody className="divide-y divide-dark-border/40 font-sans">
                   {filteredCompletions.map((comp) => {
                     return (
-                      <tr key={comp.id || comp.date} className="hover:bg-dark-muted/40 transition-colors">
+                      <tr key={comp.id || comp.problemId || comp.date} className="hover:bg-dark-muted/40 transition-colors">
                         <td className="py-3.5 px-4 font-mono text-zinc-300">
                           {formatDisplayDate(comp.date, false)}
                         </td>
                         <td className="py-3.5 px-4 font-semibold text-white">
-                          {comp.problemTitle}
+                          <div className="flex items-center gap-2">
+                            <span>{comp.problemTitle}</span>
+                            {comp.difficulty && (
+                              <span className={`text-[10px] px-2 py-0.5 rounded font-semibold ${
+                                comp.difficulty === 'Easy'
+                                  ? 'text-emerald-400 bg-emerald-500/10'
+                                  : comp.difficulty === 'Medium'
+                                  ? 'text-amber-400 bg-amber-500/10'
+                                  : 'text-rose-400 bg-rose-500/10'
+                              }`}>
+                                {comp.difficulty}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3.5 px-4">
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-brand-success/15 text-brand-success border border-brand-success/30">
@@ -185,13 +196,25 @@ export default function ProgressPage() {
                           </span>
                         </td>
                         <td className="py-3.5 px-4 text-right">
-                          <Link
-                            to="/dashboard"
-                            className="inline-flex items-center gap-1 text-xs text-brand-purple-light hover:text-white font-mono transition-colors"
-                          >
-                            <span>View</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </Link>
+                          {comp.leetcodeURL ? (
+                            <a
+                              href={comp.leetcodeURL}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs text-brand-purple-light hover:text-white font-mono transition-colors"
+                            >
+                              <span>LeetCode</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          ) : (
+                            <Link
+                              to="/dashboard"
+                              className="inline-flex items-center gap-1 text-xs text-brand-purple-light hover:text-white font-mono transition-colors"
+                            >
+                              <span>View</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                          )}
                         </td>
                       </tr>
                     );

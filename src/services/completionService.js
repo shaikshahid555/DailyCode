@@ -8,13 +8,15 @@ import {
   query, 
   orderBy, 
   serverTimestamp, 
-  onSnapshot,
-  isFirebaseConfigured 
+  onSnapshot 
 } from '../firebase/firestore';
 
 /**
- * Mark a daily challenge completed in Cloud Firestore
- * Path: completions/{userId}/days/{date}
+ * Mark a daily challenge completed in Cloud Firestore.
+ * Path: completions/{userId}/days/{problemId}
+ * Using problemId as the completion document ID allows completing multiple
+ * challenges on the same date (up to 5/day) while preventing duplicate completions
+ * for the same problem.
  * 
  * @param {string} userId 
  * @param {Object} problem 
@@ -31,8 +33,9 @@ export async function markProblemCompleted(userId, problem) {
     throw new Error('Cloud Firestore is not initialized.');
   }
 
+  const problemId = problem.id || problem.date;
   const date = problem.date;
-  const compDocRef = doc(db, 'completions', userId, 'days', date);
+  const compDocRef = doc(db, 'completions', userId, 'days', problemId);
   const existing = await getDoc(compDocRef);
   if (existing.exists()) {
     return { id: existing.id, ...existing.data(), alreadyCompleted: true };
@@ -40,22 +43,25 @@ export async function markProblemCompleted(userId, problem) {
 
   const completionData = {
     userId,
-    problemId: problem.id || date,
+    problemId,
     date,
     problemTitle: problem.title || 'Daily Challenge',
+    difficulty: problem.difficulty || '',
+    topic: problem.topic || '',
+    leetcodeURL: problem.leetcodeURL || '',
     completedAt: serverTimestamp()
   };
 
   await setDoc(compDocRef, completionData);
-  return { ...completionData, completedAt: new Date() };
+  return { id: problemId, ...completionData, completedAt: new Date() };
 }
 
 /**
- * Check if a user has completed a challenge on a specific date in Firestore
+ * Check if a user has completed a specific challenge in Firestore
  */
-export async function checkIsDateCompleted(userId, dateStr) {
-  if (!userId || !dateStr || !db) return false;
-  const compDocRef = doc(db, 'completions', userId, 'days', dateStr);
+export async function checkIsProblemCompleted(userId, problemId) {
+  if (!userId || !problemId || !db) return false;
+  const compDocRef = doc(db, 'completions', userId, 'days', problemId);
   const snap = await getDoc(compDocRef);
   return snap.exists();
 }

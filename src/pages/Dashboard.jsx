@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useToast } from '../context/ToastContext';
 import Navbar from '../components/Navbar';
 import StatCard from '../components/StatCard';
 import DailyChallenge from '../components/DailyChallenge';
@@ -12,14 +11,13 @@ import {
   Target, 
   Calendar, 
   Sparkles, 
-  ShieldAlert, 
   CheckCircle2, 
   AlertTriangle,
   Loader2 
 } from 'lucide-react';
 import { getTodayString, formatDisplayDate } from '../utils/dateUtils';
 import { calculateStreaks } from '../utils/streakCalculator';
-import { subscribeToChallenge } from '../services/problemService';
+import { subscribeToChallengesByDate } from '../services/problemService';
 import { 
   subscribeToUserCompletions, 
   markProblemCompleted 
@@ -27,20 +25,18 @@ import {
 
 export default function Dashboard() {
   const { currentUser, userProfile } = useAuth();
-  const { showSuccess, showError } = useToast();
 
-  const [todayChallenge, setTodayChallenge] = useState(null);
+  const [todayChallenges, setTodayChallenges] = useState([]);
   const [completions, setCompletions] = useState([]);
   const [loadingChallenge, setLoadingChallenge] = useState(true);
-  const [loadingCompletions, setLoadingCompletions] = useState(true);
 
   const todayStr = getTodayString();
 
-  // Listen to today's challenge
+  // Listen to today's challenges (up to 5)
   useEffect(() => {
     setLoadingChallenge(true);
-    const unsubChallenge = subscribeToChallenge(todayStr, (data) => {
-      setTodayChallenge(data);
+    const unsubChallenge = subscribeToChallengesByDate(todayStr, (list) => {
+      setTodayChallenges(list);
       setLoadingChallenge(false);
     });
 
@@ -50,10 +46,8 @@ export default function Dashboard() {
   // Listen to user's completions
   useEffect(() => {
     if (!currentUser) return;
-    setLoadingCompletions(true);
     const unsubCompletions = subscribeToUserCompletions(currentUser.uid, (list) => {
       setCompletions(list);
-      setLoadingCompletions(false);
     });
 
     return () => unsubCompletions && unsubCompletions();
@@ -63,10 +57,17 @@ export default function Dashboard() {
   const streakStats = calculateStreaks(completions);
   const isTodayCompleted = streakStats.completedDatesSet.has(todayStr);
 
+  const isChallengeCompleted = (challenge) => {
+    if (!challenge) return false;
+    return streakStats.completedProblemIdsSet.has(challenge.id);
+  };
+
+  const completedTodayCount = todayChallenges.filter(isChallengeCompleted).length;
+  const allTodayCompleted = todayChallenges.length > 0 && completedTodayCount === todayChallenges.length;
+
   const handleMarkCompleted = async (problem) => {
     if (!currentUser) return;
-    const result = await markProblemCompleted(currentUser.uid, problem);
-    return result;
+    return markProblemCompleted(currentUser.uid, problem);
   };
 
   const displayName = currentUser?.displayName || userProfile?.displayName || 'Developer';
@@ -91,10 +92,23 @@ export default function Dashboard() {
 
           {/* Today's quick status badge */}
           <div>
-            {isTodayCompleted ? (
+            {allTodayCompleted ? (
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-success/15 border border-brand-success/30 text-brand-success text-xs font-semibold">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Today's Challenge Completed</span>
+                <span>
+                  {todayChallenges.length > 1 
+                    ? `All ${todayChallenges.length} Challenges Completed Today` 
+                    : "Today's Challenge Completed"}
+                </span>
+              </div>
+            ) : isTodayCompleted ? (
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-success/15 border border-brand-success/30 text-brand-success text-xs font-semibold">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>
+                  {todayChallenges.length > 1 
+                    ? `${completedTodayCount} / ${todayChallenges.length} Completed • Streak Active` 
+                    : "Today's Challenge Completed"}
+                </span>
               </div>
             ) : streakStats.isStreakAtRisk ? (
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-semibold animate-pulse">
@@ -104,7 +118,11 @@ export default function Dashboard() {
             ) : (
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-dark-card border border-dark-border text-brand-subtext text-xs font-mono">
                 <Calendar className="w-3.5 h-3.5 text-brand-purple-light" />
-                <span>Pending Today's Solution</span>
+                <span>
+                  {todayChallenges.length > 0 
+                    ? `${completedTodayCount} / ${todayChallenges.length} Completed Today` 
+                    : 'Pending Today\'s Solution'}
+                </span>
               </div>
             )}
           </div>
@@ -160,30 +178,49 @@ export default function Dashboard() {
           />
         </section>
 
-        {/* Main Content Grid: Daily Challenge + Weekly Activity */}
+        {/* Main Content Grid: Daily Challenges + Weekly Activity */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-          {/* Left Column (2 Cols on lg): Daily Challenge Hero */}
+          {/* Left Column (2 Cols on lg): Daily Challenges List */}
           <div className="lg:col-span-2 space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
-                <span>Daily Challenge</span>
+                <span>{todayChallenges.length > 1 ? "Today's Challenges" : 'Daily Challenge'}</span>
                 <span className="text-xs font-mono font-normal text-brand-subtext">
                   ({todayStr})
                 </span>
               </h2>
+
+              {todayChallenges.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border ${
+                    allTodayCompleted
+                      ? 'bg-brand-success/15 text-brand-success border-brand-success/30'
+                      : 'bg-dark-card text-brand-purple-light border-dark-border'
+                  }`}>
+                    {completedTodayCount} / {todayChallenges.length} Solved
+                  </span>
+                </div>
+              )}
             </div>
 
             {loadingChallenge ? (
               <div className="bg-dark-card border border-dark-border rounded-3xl p-12 flex flex-col items-center justify-center text-center">
                 <Loader2 className="w-8 h-8 text-brand-purple animate-spin mb-3" />
-                <p className="text-sm text-brand-subtext font-mono">Loading today's challenge...</p>
+                <p className="text-sm text-brand-subtext font-mono">Loading today's challenges...</p>
               </div>
-            ) : todayChallenge ? (
-              <DailyChallenge
-                challenge={todayChallenge}
-                isCompleted={isTodayCompleted}
-                onMarkCompleted={handleMarkCompleted}
-              />
+            ) : todayChallenges.length > 0 ? (
+              <div className="space-y-6">
+                {todayChallenges.map((challenge, idx) => (
+                  <DailyChallenge
+                    key={challenge.id}
+                    challenge={challenge}
+                    index={idx + 1}
+                    totalCount={todayChallenges.length}
+                    isCompleted={isChallengeCompleted(challenge)}
+                    onMarkCompleted={handleMarkCompleted}
+                  />
+                ))}
+              </div>
             ) : (
               <EmptyState
                 title="No challenge posted yet."
@@ -195,7 +232,10 @@ export default function Dashboard() {
           {/* Right Column: Weekly Activity & Consistency Motivator */}
           <div className="space-y-6">
             {/* Weekly Activity Section */}
-            <WeeklyActivity completedDatesSet={streakStats.completedDatesSet} />
+            <WeeklyActivity 
+              completedDatesSet={streakStats.completedDatesSet} 
+              completedCountByDate={streakStats.completedCountByDate}
+            />
 
             {/* Consistency Quote Card */}
             <div className="bg-gradient-to-br from-dark-card to-[#181822] border border-dark-border/80 rounded-2xl p-6 shadow-xl relative overflow-hidden">

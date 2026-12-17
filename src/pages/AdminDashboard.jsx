@@ -1,20 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Navbar from '../components/Navbar';
-import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { 
   ShieldCheck, 
   PlusCircle, 
-  Calendar, 
   Link as LinkIcon, 
-  Tag, 
-  FileText, 
   Layers, 
   Trash2, 
   Edit3, 
   ExternalLink, 
   CheckCircle2, 
-  Clock, 
   Sparkles,
   AlertCircle,
   Loader2,
@@ -24,9 +19,10 @@ import {
 import { 
   getAllChallenges, 
   saveChallenge, 
-  deleteChallenge 
+  deleteChallenge,
+  MAX_PROBLEMS_PER_DAY
 } from '../services/problemService';
-import { formatLocalDate, getTodayString, formatDisplayDate } from '../utils/dateUtils';
+import { getTodayString } from '../utils/dateUtils';
 import { validateLeetCodeUrl, slugToTitle } from '../utils/leetcodeValidator';
 
 const INITIAL_FORM = {
@@ -37,6 +33,44 @@ const INITIAL_FORM = {
   description: '',
   date: getTodayString()
 };
+
+const SAMPLE_TEMPLATES = [
+  {
+    title: 'Two Sum',
+    leetcodeURL: 'https://leetcode.com/problems/two-sum/',
+    difficulty: 'Easy',
+    topic: 'Arrays & Hashing',
+    description: 'Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.\n\nYou may assume that each input would have exactly one solution, and you may not use the same element twice.'
+  },
+  {
+    title: 'Valid Parentheses',
+    leetcodeURL: 'https://leetcode.com/problems/valid-parentheses/',
+    difficulty: 'Easy',
+    topic: 'Stack',
+    description: "Given a string s containing just the characters '(', ')', '{', '}', '[' and ']', determine if the input string is valid. Open brackets must be closed by the same type of brackets in the correct order."
+  },
+  {
+    title: 'Longest Substring Without Repeating Characters',
+    leetcodeURL: 'https://leetcode.com/problems/longest-substring-without-repeating-characters/',
+    difficulty: 'Medium',
+    topic: 'Sliding Window',
+    description: 'Given a string s, find the length of the longest substring without repeating characters.'
+  },
+  {
+    title: 'Maximum Subarray',
+    leetcodeURL: 'https://leetcode.com/problems/maximum-subarray/',
+    difficulty: 'Medium',
+    topic: '1-D Dynamic Programming',
+    description: 'Given an integer array nums, find the subarray with the largest sum, and return its sum.'
+  },
+  {
+    title: 'Binary Tree Level Order Traversal',
+    leetcodeURL: 'https://leetcode.com/problems/binary-tree-level-order-traversal/',
+    difficulty: 'Medium',
+    topic: 'Trees & Binary Trees',
+    description: 'Given the root of a binary tree, return the level order traversal of its nodes values (i.e., from left to right, level by level).'
+  }
+];
 
 const COMMON_TOPICS = [
   'Arrays & Hashing',
@@ -60,19 +94,19 @@ const COMMON_TOPICS = [
 ];
 
 export default function AdminDashboard() {
-  const { userProfile } = useAuth();
-  const { showSuccess, showError, showWarning } = useToast();
+  const { showSuccess, showError } = useToast();
 
   const [challenges, setChallenges] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState(INITIAL_FORM);
-  const [isEditing, setIsEditing] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [urlValidationError, setUrlValidationError] = useState('');
   const [filterQuery, setFilterQuery] = useState('');
-  const [deleteConfirmDate, setDeleteConfirmDate] = useState(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
 
   const todayStr = getTodayString();
+  const isEditing = Boolean(editingId);
 
   const fetchChallenges = async () => {
     setLoading(true);
@@ -89,6 +123,24 @@ export default function AdminDashboard() {
   useEffect(() => {
     fetchChallenges();
   }, []);
+
+  // Group challenges by date for slot counting and numbering
+  const challengesByDate = useMemo(() => {
+    const map = {};
+    for (const ch of challenges) {
+      if (!ch.date) continue;
+      if (!map[ch.date]) map[ch.date] = [];
+      map[ch.date].push(ch);
+    }
+    return map;
+  }, [challenges]);
+
+  const selectedDateChallenges = challengesByDate[formData.date] || [];
+  const otherSelectedDateChallenges = isEditing
+    ? selectedDateChallenges.filter(c => c.id !== editingId)
+    : selectedDateChallenges;
+  const isSelectedDateFull = !isEditing && selectedDateChallenges.length >= MAX_PROBLEMS_PER_DAY;
+  const isTargetDateFullOnEdit = isEditing && otherSelectedDateChallenges.length >= MAX_PROBLEMS_PER_DAY;
 
   const handleInputChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -107,8 +159,25 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleFillSample = () => {
+    const usedTitles = new Set(selectedDateChallenges.map(c => c.title));
+    const nextSample = SAMPLE_TEMPLATES.find(s => !usedTitles.has(s.title))
+      || SAMPLE_TEMPLATES[selectedDateChallenges.length % SAMPLE_TEMPLATES.length];
+
+    setFormData(prev => ({
+      ...nextSample,
+      date: prev.date || getTodayString()
+    }));
+    setUrlValidationError('');
+  };
+
   const handlePublish = async (e) => {
     e.preventDefault();
+
+    if (isSelectedDateFull || isTargetDateFullOnEdit) {
+      showError(`Maximum of ${MAX_PROBLEMS_PER_DAY} challenges allowed for ${formData.date}.`);
+      return;
+    }
 
     // Validation
     if (!formData.title.trim()) {
@@ -140,6 +209,7 @@ export default function AdminDashboard() {
     setSubmitting(true);
     try {
       await saveChallenge({
+        ...(editingId ? { id: editingId } : {}),
         ...formData,
         leetcodeURL: urlValidation.normalizedUrl || formData.leetcodeURL.trim()
       });
@@ -147,12 +217,13 @@ export default function AdminDashboard() {
       showSuccess(
         isEditing 
           ? `Challenge for ${formData.date} updated successfully!` 
-          : `Challenge published for ${formData.date}!`
+          : `Challenge published for ${formData.date}! (${selectedDateChallenges.length + 1}/${MAX_PROBLEMS_PER_DAY})`
       );
 
-      // Reset form
-      setFormData(INITIAL_FORM);
-      setIsEditing(false);
+      // Keep selected date so admin can quickly add the next question for the same date
+      const currentSelectedDate = formData.date;
+      setFormData({ ...INITIAL_FORM, date: currentSelectedDate });
+      setEditingId(null);
       setUrlValidationError('');
       fetchChallenges();
     } catch (err) {
@@ -172,16 +243,19 @@ export default function AdminDashboard() {
       description: challenge.description || '',
       date: challenge.date || getTodayString()
     });
-    setIsEditing(true);
+    setEditingId(challenge.id);
     setUrlValidationError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleDelete = async (dateStr) => {
+  const handleDelete = async (problemId, dateStr) => {
     try {
-      await deleteChallenge(dateStr);
+      await deleteChallenge(problemId);
       showSuccess(`Challenge for ${dateStr} deleted.`);
-      setDeleteConfirmDate(null);
+      setDeleteConfirmId(null);
+      if (editingId === problemId) {
+        cancelEdit();
+      }
       fetchChallenges();
     } catch (err) {
       showError('Failed to delete challenge.');
@@ -190,7 +264,7 @@ export default function AdminDashboard() {
 
   const cancelEdit = () => {
     setFormData(INITIAL_FORM);
-    setIsEditing(false);
+    setEditingId(null);
     setUrlValidationError('');
   };
 
@@ -219,7 +293,7 @@ export default function AdminDashboard() {
               Challenge Management & Publisher
             </h1>
             <p className="text-sm text-brand-subtext font-sans mt-1">
-              Create, edit, schedule, or archive daily LeetCode challenges for the community.
+              Create, edit, schedule, or archive daily LeetCode challenges (up to {MAX_PROBLEMS_PER_DAY} questions per day).
             </p>
           </div>
 
@@ -234,7 +308,7 @@ export default function AdminDashboard() {
 
         {/* Top Section: Challenge Publisher Form */}
         <section className="bg-dark-card border border-dark-border rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
-          <div className="flex items-center justify-between mb-6 pb-4 border-b border-dark-border/60">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6 pb-4 border-b border-dark-border/60">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-brand-purple/10 border border-brand-purple/30 flex items-center justify-center text-brand-purple-light">
                 <PlusCircle className="w-5 h-5" />
@@ -248,17 +322,7 @@ export default function AdminDashboard() {
               {!isEditing && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setFormData({
-                      title: 'Two Sum',
-                      leetcodeURL: 'https://leetcode.com/problems/two-sum/',
-                      difficulty: 'Easy',
-                      topic: 'Arrays & Hashing',
-                      description: 'Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.\n\nYou may assume that each input would have exactly one solution, and you may not use the same element twice.',
-                      date: getTodayString()
-                    });
-                    setUrlValidationError('');
-                  }}
+                  onClick={handleFillSample}
                   className="text-xs font-mono text-brand-purple-light hover:text-white px-3 py-1.5 rounded-lg border border-brand-purple/30 bg-brand-purple/10 hover:bg-brand-purple/20 transition-all flex items-center gap-1.5"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -278,6 +342,74 @@ export default function AdminDashboard() {
             </div>
           </div>
 
+          {/* Daily Quota Banner for Selected Date */}
+          <div className={`mb-6 p-4 rounded-2xl border transition-colors ${
+            isSelectedDateFull || isTargetDateFullOnEdit
+              ? 'bg-amber-500/10 border-amber-500/40'
+              : 'bg-dark-bg/60 border-dark-border/80'
+          }`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-mono uppercase tracking-wider text-brand-subtext font-semibold">
+                  Daily Capacity for <span className="text-white">{formData.date || 'Selected Date'}</span>
+                </p>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  {selectedDateChallenges.length} of {MAX_PROBLEMS_PER_DAY} questions posted for this date.
+                </p>
+              </div>
+
+              {/* 5 Visual Slot Indicators */}
+              <div className="flex items-center gap-1.5">
+                {Array.from({ length: MAX_PROBLEMS_PER_DAY }).map((_, idx) => {
+                  const filled = idx < selectedDateChallenges.length;
+                  return (
+                    <div
+                      key={idx}
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold border transition-all ${
+                        filled
+                          ? 'bg-brand-purple/20 text-brand-purple-light border-brand-purple/50'
+                          : 'bg-dark-muted/60 text-zinc-600 border-dark-border'
+                      }`}
+                      title={filled ? `Slot ${idx + 1}: ${selectedDateChallenges[idx].title}` : `Slot ${idx + 1}: Available`}
+                    >
+                      {idx + 1}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {selectedDateChallenges.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-dark-border/50 flex flex-wrap gap-2">
+                {selectedDateChallenges.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleEdit(item)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border transition-colors ${
+                      editingId === item.id
+                        ? 'bg-brand-purple/25 border-brand-purple text-white'
+                        : 'bg-dark-card border-dark-border text-zinc-300 hover:text-white hover:border-brand-purple/40'
+                    }`}
+                  >
+                    <span className="font-mono text-brand-purple-light">#{idx + 1}</span>
+                    <span className="truncate max-w-[180px]">{item.title}</span>
+                    <Edit3 className="w-3 h-3 opacity-60" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {(isSelectedDateFull || isTargetDateFullOnEdit) && (
+              <p className="mt-3 text-xs text-amber-300 font-mono flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>
+                  Maximum of {MAX_PROBLEMS_PER_DAY} challenges reached for {formData.date}. Click a problem above to edit it, delete one from the table below, or pick another date.
+                </span>
+              </p>
+            )}
+          </div>
+
           <form onSubmit={handlePublish} className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Problem Title */}
@@ -295,7 +427,7 @@ export default function AdminDashboard() {
                 />
               </div>
 
-              {/* Challenge Date (Document ID) */}
+              {/* Challenge Date */}
               <div className="space-y-2">
                 <label className="block text-xs font-mono uppercase tracking-wider text-brand-subtext font-semibold">
                   Challenge Date (YYYY-MM-DD) <span className="text-brand-purple-light">*</span>
@@ -431,8 +563,8 @@ export default function AdminDashboard() {
               )}
               <button
                 type="submit"
-                disabled={submitting}
-                className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-brand-purple to-brand-blue hover:from-brand-purple-dark hover:to-brand-blue-dark text-white transition-all shadow-glow-purple disabled:opacity-50"
+                disabled={submitting || isSelectedDateFull || isTargetDateFullOnEdit}
+                className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-brand-purple to-brand-blue hover:from-brand-purple-dark hover:to-brand-blue-dark text-white transition-all shadow-glow-purple disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {submitting ? (
                   <>
@@ -459,7 +591,7 @@ export default function AdminDashboard() {
                 <span>Published & Scheduled Challenges</span>
               </h2>
               <p className="text-xs text-brand-subtext font-mono mt-0.5">
-                Total: {challenges.length} challenges in database
+                Total: {challenges.length} challenges in database (max {MAX_PROBLEMS_PER_DAY} per day)
               </p>
             </div>
 
@@ -500,17 +632,24 @@ export default function AdminDashboard() {
                   {filteredChallenges.map((ch) => {
                     const isToday = ch.date === todayStr;
                     const isFuture = ch.date > todayStr;
+                    const dayGroup = challengesByDate[ch.date] || [];
+                    const slotIndex = dayGroup.findIndex(item => item.id === ch.id) + 1;
 
                     return (
                       <tr 
-                        key={ch.id || ch.date} 
+                        key={ch.id} 
                         className={`hover:bg-dark-muted/40 transition-colors ${
                           isToday ? 'bg-brand-purple/5' : ''
                         }`}
                       >
                         <td className="py-3.5 px-4 font-mono">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-white font-semibold">{ch.date}</span>
+                            {dayGroup.length > 1 && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-800 text-zinc-300 border border-zinc-700 font-bold">
+                                #{slotIndex}/{dayGroup.length}
+                              </span>
+                            )}
                             {isToday && (
                               <span className="px-1.5 py-0.5 rounded text-[10px] bg-brand-purple/20 text-brand-purple-light border border-brand-purple/40 font-bold">
                                 TODAY
@@ -567,16 +706,16 @@ export default function AdminDashboard() {
                               <Edit3 className="w-4 h-4" />
                             </button>
 
-                            {deleteConfirmDate === ch.date ? (
+                            {deleteConfirmId === ch.id ? (
                               <div className="flex items-center gap-1.5">
                                 <button
-                                  onClick={() => handleDelete(ch.date)}
+                                  onClick={() => handleDelete(ch.id, ch.date)}
                                   className="px-2 py-1 rounded bg-brand-danger text-white text-xs font-bold hover:bg-red-600 transition-colors"
                                 >
                                   Confirm
                                 </button>
                                 <button
-                                  onClick={() => setDeleteConfirmDate(null)}
+                                  onClick={() => setDeleteConfirmId(null)}
                                   className="px-2 py-1 rounded bg-dark-muted text-zinc-300 text-xs hover:text-white"
                                 >
                                   Cancel
@@ -584,7 +723,7 @@ export default function AdminDashboard() {
                               </div>
                             ) : (
                               <button
-                                onClick={() => setDeleteConfirmDate(ch.date)}
+                                onClick={() => setDeleteConfirmId(ch.id)}
                                 className="p-1.5 rounded-lg text-zinc-500 hover:text-brand-danger hover:bg-brand-danger/10 transition-colors"
                                 title="Delete Challenge"
                               >

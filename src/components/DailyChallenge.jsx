@@ -6,9 +6,6 @@ import {
   Calendar, 
   Tag, 
   BookOpen, 
-  Clock, 
-  Award, 
-  Sparkles,
   Loader2 
 } from 'lucide-react';
 import { formatDisplayDate } from '../utils/dateUtils';
@@ -17,7 +14,9 @@ import { useToast } from '../context/ToastContext';
 export default function DailyChallenge({ 
   challenge, 
   isCompleted, 
-  onMarkCompleted 
+  onMarkCompleted,
+  index = null,
+  totalCount = 1
 }) {
   const { showSuccess, showError } = useToast();
   const [submitting, setSubmitting] = useState(false);
@@ -59,11 +58,20 @@ export default function DailyChallenge({
   };
 
   const diffBadgeClass = difficultyStyles[challenge.difficulty] || difficultyStyles.Medium;
+  const missionLabel = totalCount > 1 && index !== null
+    ? `Challenge #${index} of ${totalCount}`
+    : "Today's Mission";
 
   return (
-    <div className="relative bg-dark-card border border-dark-border rounded-3xl p-6 sm:p-8 shadow-2xl overflow-hidden group">
+    <div className={`relative bg-dark-card border rounded-3xl p-6 sm:p-8 shadow-2xl overflow-hidden group transition-colors ${
+      isCompleted ? 'border-brand-success/35' : 'border-dark-border'
+    }`}>
       {/* Top subtle decorative accent glow */}
-      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-purple via-brand-blue to-emerald-500" />
+      <div className={`absolute top-0 left-0 right-0 h-1 ${
+        isCompleted 
+          ? 'bg-gradient-to-r from-brand-success to-emerald-400' 
+          : 'bg-gradient-to-r from-brand-purple via-brand-blue to-emerald-500'
+      }`} />
       
       {/* Background glow circle */}
       <div className="absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-brand-purple/5 blur-3xl pointer-events-none" />
@@ -75,7 +83,7 @@ export default function DailyChallenge({
           <span>{formatDisplayDate(challenge.date)}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* DSA Topic Badge */}
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-brand-blue/10 text-brand-blue-light border border-brand-blue/20">
             <Tag className="w-3 h-3" />
@@ -93,11 +101,11 @@ export default function DailyChallenge({
       <div className="mb-4">
         <div className="flex items-center gap-2 mb-1">
           <span className="text-xs uppercase font-mono tracking-wider text-brand-purple-light font-semibold">
-            Today's Mission
+            {missionLabel}
           </span>
           {isCompleted && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-success/15 text-brand-success border border-brand-success/30">
-              <CheckCircle2 className="w-3 h-3" /> Solved Today
+              <CheckCircle2 className="w-3 h-3" /> Completed
             </span>
           )}
         </div>
@@ -129,7 +137,7 @@ export default function DailyChallenge({
         {isCompleted ? (
           <div className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-semibold text-sm bg-brand-success/15 border border-brand-success/40 text-brand-success cursor-default">
             <CheckCircle2 className="w-5 h-5" />
-            <span>Completed Today</span>
+            <span>Completed</span>
           </div>
         ) : (
           <button

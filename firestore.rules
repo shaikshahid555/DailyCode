@@ -27,19 +27,20 @@ service cloud.firestore {
     }
 
     // PROBLEMS collection:
-    // Document ID is the challenge date (YYYY-MM-DD).
+    // Supports up to 5 challenges per date (queried by `date` field).
+    // Document ID is either YYYY-MM-DD (legacy) or YYYY-MM-DD_<uniqueId>.
     // - Authenticated users can read problems.
     // - Administrators can create, update, or delete problems.
-    match /problems/{problemDate} {
+    match /problems/{problemId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();
     }
 
     // COMPLETIONS collection:
-    // completions/{userId}/days/{date}
-    // - Users can only read and write their own daily completions.
-    // - Subcollection guarantees atomic 1 completion per day.
-    match /completions/{userId}/days/{completionDate} {
+    // completions/{userId}/days/{completionId} (where completionId is problemId)
+    // - Users can only read and write their own completions.
+    // - Prevents duplicate completions per user per problem atomically.
+    match /completions/{userId}/days/{completionId} {
       allow read, write: if isAuthenticated() && request.auth.uid == userId;
     }
   }

@@ -99,4 +99,26 @@ assert.strictEqual(resDedupe.totalCompleted, 2);
 assert.strictEqual(resDedupe.currentStreak, 2);
 console.log('✓ Case G (Deduplication) passed');
 
+// Case H: Multiple problems completed on the same day (up to 5/day)
+const multiPerDay = [
+  { id: '2026-11-07_a', problemId: '2026-11-07_a', date: '2026-11-07' },
+  { id: '2026-11-07_b', problemId: '2026-11-07_b', date: '2026-11-07' },
+  { id: '2026-11-07_c', problemId: '2026-11-07_c', date: '2026-11-07' },
+  { id: '2026-11-07_d', problemId: '2026-11-07_d', date: '2026-11-07' },
+  { id: '2026-11-07_e', problemId: '2026-11-07_e', date: '2026-11-07' },
+  // Duplicate of 2026-11-07_a should be ignored
+  { id: '2026-11-07_a', problemId: '2026-11-07_a', date: '2026-11-07' },
+  // Plus 2 yesterday
+  { id: '2026-11-06_a', problemId: '2026-11-06_a', date: '2026-11-06' },
+  { id: '2026-11-06_b', problemId: '2026-11-06_b', date: '2026-11-06' }
+];
+const resMulti = calculateStreaks(multiPerDay, '2026-11-07');
+assert.strictEqual(resMulti.totalCompleted, 7, 'Should count 7 distinct completed problems');
+assert.strictEqual(resMulti.currentStreak, 2, 'Consecutive active days should be 2');
+assert.strictEqual(resMulti.longestStreak, 2, 'Longest active streak should be 2');
+assert.strictEqual(resMulti.completedCountByDate['2026-11-07'], 5);
+assert.strictEqual(resMulti.completedCountByDate['2026-11-06'], 2);
+assert.strictEqual(resMulti.completedProblemIdsSet.has('2026-11-07_e'), true);
+console.log('✓ Case H (Up to 5 problems per day & per-problem deduplication) passed');
+
 console.log('\n🎉 ALL TESTS PASSED SUCCESSFULLY! 🚀');

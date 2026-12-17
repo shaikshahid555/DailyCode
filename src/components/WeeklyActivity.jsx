@@ -1,8 +1,8 @@
 import React from 'react';
-import { Check, Flame, CalendarDays } from 'lucide-react';
+import { Check, CalendarDays } from 'lucide-react';
 import { getCurrentWeekDates } from '../utils/dateUtils';
 
-export default function WeeklyActivity({ completedDatesSet = new Set() }) {
+export default function WeeklyActivity({ completedDatesSet = new Set(), completedCountByDate = {} }) {
   const weekDays = getCurrentWeekDates();
 
   const completedCountInWeek = weekDays.filter(day => completedDatesSet.has(day.dateStr)).length;
@@ -26,6 +26,7 @@ export default function WeeklyActivity({ completedDatesSet = new Set() }) {
       <div className="grid grid-cols-7 gap-2 sm:gap-4">
         {weekDays.map((day) => {
           const isDone = completedDatesSet.has(day.dateStr);
+          const dayCount = completedCountByDate[day.dateStr] || (isDone ? 1 : 0);
 
           return (
             <div 
@@ -54,19 +55,24 @@ export default function WeeklyActivity({ completedDatesSet = new Set() }) {
 
               {/* Status Circle Indicator */}
               <div 
-                className={`mt-1 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all ${
+                className={`relative mt-1 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-all ${
                   isDone
                     ? 'bg-gradient-to-br from-brand-success to-emerald-600 text-white shadow-glow-success scale-105'
                     : day.isToday
                     ? 'border-2 border-dashed border-brand-purple/60 text-brand-purple-light'
                     : 'bg-dark-muted border border-dark-border text-zinc-600'
                 }`}
-                title={`${day.dayName}: ${isDone ? 'Completed' : 'Not completed'}`}
+                title={`${day.dayName}: ${isDone ? `${dayCount} ${dayCount === 1 ? 'problem' : 'problems'} completed` : 'Not completed'}`}
               >
                 {isDone ? (
                   <Check className="w-4 h-4 stroke-[2.5]" />
                 ) : (
                   <div className={`w-1.5 h-1.5 rounded-full ${day.isToday ? 'bg-brand-purple-light animate-ping' : 'bg-zinc-700'}`} />
+                )}
+                {dayCount > 1 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-brand-purple text-[9px] font-mono font-bold text-white flex items-center justify-center border border-dark-card">
+                    {dayCount}
+                  </span>
                 )}
               </div>
             </div>
